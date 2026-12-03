@@ -57,6 +57,21 @@ fn produce_same_bytes() {
     assert_eq!(fixture.build(), Fresh);
 }
 
+/// Editing a file in place declares it, and the same bytes don't rerun the build script.
+#[test]
+fn edit_same_bytes() {
+    let mut fixture = Fixture::new("edit");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+
+    fixture.write("undeclared.txt", "undeclared\n");
+    assert_eq!(fixture.build(), Fresh);
+
+    fixture.write("input.txt", "one\n");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+}
+
 /// Whether cargo recompiled a fixture's own crate.
 #[derive(Debug, PartialEq)]
 enum Freshness {

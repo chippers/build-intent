@@ -54,3 +54,15 @@ where
 
     Ok(output)
 }
+
+/// Runs f like [`produce`], rerunning the build script when paths change like [`read`].
+pub fn edit<P: AsRef<Path>, F, T>(paths: &[P], f: F) -> io::Result<T>
+where
+    F: FnOnce() -> T,
+{
+    for path in paths {
+        build_rs::output::rerun_if_changed(path);
+    }
+
+    produce(paths, f)
+}
