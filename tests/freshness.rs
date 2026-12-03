@@ -49,6 +49,14 @@ fn write_same_bytes() {
     assert_eq!(fixture.build(), Fresh);
 }
 
+/// Rewriting a declared file with the same bytes inside produce doesn't rerun the build script.
+#[test]
+fn produce_same_bytes() {
+    let fixture = Fixture::new("produce");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+}
+
 /// Whether cargo recompiled a fixture's own crate.
 #[derive(Debug, PartialEq)]
 enum Freshness {
