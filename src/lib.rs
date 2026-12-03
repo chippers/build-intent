@@ -1,6 +1,8 @@
 //! Correct reruns for build scripts.
 
 use std::{
+    env::{self, VarError},
+    ffi::OsStr,
     fs::{self, File},
     io,
     path::Path,
@@ -15,6 +17,17 @@ use std::{
 pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
     build_rs::output::rerun_if_changed(&path);
     fs::read(path)
+}
+
+/// Reads an environment variable, [rerunning the build script] when it changes.
+///
+/// Cargo's own variables, like `TARGET`, are in [`build_rs::input`]. Panics if the name isn't
+/// UTF-8 or has a newline.
+///
+/// [rerunning the build script]: build_rs::output::rerun_if_env_changed
+pub fn var<K: AsRef<OsStr>>(key: K) -> Result<String, VarError> {
+    build_rs::output::rerun_if_env_changed(&key);
+    env::var(key)
 }
 
 /// Writes bytes to path, skipping if disk already has those exact bytes.

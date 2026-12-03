@@ -1,6 +1,7 @@
 //! Builds the crates in `tests/fixtures/` with real cargo.
 
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     process::Command,
@@ -72,6 +73,19 @@ fn edit_same_bytes() {
     assert_eq!(fixture.build(), Fresh);
 }
 
+/// Reading an environment variable through our crate declares it.
+#[test]
+fn var_declares() {
+    let mut fixture = Fixture::new("var");
+    fixture.env("BUILD_INSTRUCTIONS_VAR", "one");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+
+    fixture.env("BUILD_INSTRUCTIONS_VAR", "two");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+}
+
 /// Whether cargo recompiled a fixture's own crate.
 #[derive(Debug, PartialEq)]
 enum Freshness {
@@ -124,6 +138,9 @@ struct Fixture {
 
     /// The bytes each written file had before the write.
     originals: Vec<(PathBuf, Vec<u8>)>,
+
+    /// Environment variables every build gets.
+    env: BTreeMap<&'static str, &'static str>,
 }
 
 impl Fixture {
@@ -140,6 +157,7 @@ impl Fixture {
             dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name),
             target,
             originals: Vec::new(),
+            env: BTreeMap::new(),
         }
     }
 
@@ -158,6 +176,7 @@ impl Fixture {
             .env("CARGO_TARGET_DIR", self.target.join(fingerprint.name()))
             .env("RUSTC_WRAPPER", "")
             .env_remove("RUSTFLAGS")
+            .envs(&self.env)
             .current_dir(&self.dir)
             .output()
             .unwrap();
@@ -180,6 +199,11 @@ impl Fixture {
         let path = self.dir.join(path);
         self.originals.push((path.clone(), fs::read(&path).unwrap()));
         fs::write(path, contents).unwrap();
+    }
+
+    /// Sets an environment variable for every build after this.
+    fn env(&mut self, key: &'static str, value: &'static str) {
+        self.env.insert(key, value);
     }
 }
 
