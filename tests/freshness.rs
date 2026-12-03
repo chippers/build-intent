@@ -17,10 +17,28 @@ fn control() {
     assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
 
+    // Cargo only watches what the build script declared.
+    fixture.write("undeclared.txt", "undeclared\n");
+    assert_eq!(fixture.build(), Fresh);
+
     // Writing the same contents still moves the mtime, and for now that's all cargo checks.
     fixture.write("input.txt", "one\n");
     assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
+}
+
+/// Reading a file through our crate declares it, and only it.
+#[test]
+fn read_declares() {
+    let mut fixture = Fixture::new("read");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+
+    fixture.write("undeclared.txt", "undeclared\n");
+    assert_eq!(fixture.build(), Fresh);
+
+    fixture.write("input.txt", "one\n");
+    assert_eq!(fixture.build(), Dirty);
 }
 
 /// A build script writing the same bytes into a file it declares doesn't rerun itself.

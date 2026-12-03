@@ -6,6 +6,9 @@ edition = "2024"
 rust-version = "1.95"
 license = "MIT OR APACHE-2.0"
 
+[dependencies]
+build-rs = "0.3.6"
+
 [dev-dependencies]
 cargo_metadata = "0.23.1"
 
