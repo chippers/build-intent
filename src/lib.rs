@@ -8,31 +8,39 @@ use std::{
     path::Path,
 };
 
-/// Reads bytes from path, [rerunning the build script] when it changes.
+/// Reads a file, rerunning the build script when it changes.
 ///
-/// A missing file reruns the build script every build until it exists. Panics if the path isn't
-/// UTF-8 or has a newline.
+/// The file is declared with [`rerun_if_changed`], so a missing file reruns the build script every
+/// build until it exists.
 ///
-/// [rerunning the build script]: build_rs::output::rerun_if_changed
+/// # Panics
+///
+/// If the path isn't UTF-8 or has a newline.
+///
+/// [`rerun_if_changed`]: build_rs::output::rerun_if_changed
 #[track_caller]
 pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
     build_rs::output::rerun_if_changed(&path);
     fs::read(path)
 }
 
-/// Reads an environment variable, [rerunning the build script] when it changes.
+/// Reads an environment variable, rerunning the build script when it changes.
 ///
-/// Cargo's own variables, like `TARGET`, are in [`build_rs::input`]. Panics if the name isn't
-/// UTF-8 or has a newline.
+/// The variable is declared with [`rerun_if_env_changed`]. Cargo's own variables, like `TARGET`,
+/// are in [`build_rs::input`].
 ///
-/// [rerunning the build script]: build_rs::output::rerun_if_env_changed
+/// # Panics
+///
+/// If the name isn't UTF-8 or has a newline.
+///
+/// [`rerun_if_env_changed`]: build_rs::output::rerun_if_env_changed
 #[track_caller]
 pub fn var<K: AsRef<OsStr>>(key: K) -> Result<String, VarError> {
     build_rs::output::rerun_if_env_changed(&key);
     env::var(key)
 }
 
-/// Writes bytes to path, skipping if disk already has those exact bytes.
+/// Writes a file, unless it already has these exact bytes.
 pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result<()> {
     if fs::read(&path).is_ok_and(|current| current == contents.as_ref()) {
         return Ok(());
@@ -41,7 +49,11 @@ pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result
     fs::write(path, contents)
 }
 
-/// Runs f, then puts back the mtime of each path it rewrote with the same bytes.
+/// Runs a closure that writes files, keeping the mtime of any whose bytes didn't change.
+///
+/// # Errors
+///
+/// If an mtime can't be put back. The closure's own result, errors included, comes back in `Ok`.
 pub fn produce<P: AsRef<Path>, F, T>(paths: &[P], f: F) -> io::Result<T>
 where
     F: FnOnce() -> T,
@@ -70,7 +82,17 @@ where
     Ok(output)
 }
 
-/// Runs f like [`produce`], rerunning the build script when paths change like [`read`].
+/// Runs a closure that edits files in place, keeping the mtime of any whose bytes didn't change.
+///
+/// The files are declared like [`read`].
+///
+/// # Errors
+///
+/// Like [`produce`].
+///
+/// # Panics
+///
+/// If a path isn't UTF-8 or has a newline.
 #[track_caller]
 pub fn edit<P: AsRef<Path>, F, T>(paths: &[P], f: F) -> io::Result<T>
 where
