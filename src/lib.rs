@@ -14,6 +14,7 @@ use std::{
 /// UTF-8 or has a newline.
 ///
 /// [rerunning the build script]: build_rs::output::rerun_if_changed
+#[track_caller]
 pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
     build_rs::output::rerun_if_changed(&path);
     fs::read(path)
@@ -25,6 +26,7 @@ pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
 /// UTF-8 or has a newline.
 ///
 /// [rerunning the build script]: build_rs::output::rerun_if_env_changed
+#[track_caller]
 pub fn var<K: AsRef<OsStr>>(key: K) -> Result<String, VarError> {
     build_rs::output::rerun_if_env_changed(&key);
     env::var(key)
@@ -69,6 +71,7 @@ where
 }
 
 /// Runs f like [`produce`], rerunning the build script when paths change like [`read`].
+#[track_caller]
 pub fn edit<P: AsRef<Path>, F, T>(paths: &[P], f: F) -> io::Result<T>
 where
     F: FnOnce() -> T,
