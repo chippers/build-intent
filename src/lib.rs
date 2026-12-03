@@ -12,13 +12,13 @@ use std::{
 /// UTF-8 or has a newline.
 ///
 /// [rerunning the build script]: build_rs::output::rerun_if_changed
-pub fn read(path: impl AsRef<Path>) -> io::Result<Vec<u8>> {
+pub fn read<P: AsRef<Path>>(path: P) -> io::Result<Vec<u8>> {
     build_rs::output::rerun_if_changed(&path);
     fs::read(path)
 }
 
 /// Writes bytes to path, skipping if disk already has those exact bytes.
-pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<()> {
+pub fn write<P: AsRef<Path>, C: AsRef<[u8]>>(path: P, contents: C) -> io::Result<()> {
     if fs::read(&path).is_ok_and(|current| current == contents.as_ref()) {
         return Ok(());
     }
@@ -27,7 +27,10 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>) -> io::Result<(
 }
 
 /// Runs f, then puts back the mtime of each path it rewrote with the same bytes.
-pub fn produce<P: AsRef<Path>, T>(paths: &[P], f: impl FnOnce() -> T) -> io::Result<T> {
+pub fn produce<P: AsRef<Path>, F, T>(paths: &[P], f: F) -> io::Result<T>
+where
+    F: FnOnce() -> T,
+{
     let before: Vec<_> = paths
         .iter()
         .map(|path| {
