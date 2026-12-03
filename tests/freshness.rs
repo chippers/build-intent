@@ -23,6 +23,14 @@ fn control() {
     assert_eq!(fixture.build(), Fresh);
 }
 
+/// A build script writing the same bytes into a file it declares doesn't rerun itself.
+#[test]
+fn write_same_bytes() {
+    let fixture = Fixture::new("write");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+}
+
 /// Whether cargo recompiled a fixture's own crate.
 #[derive(Debug, PartialEq)]
 enum Freshness {
