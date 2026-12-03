@@ -3,5 +3,11 @@ name = "build-instructions"
 authors = ["Chip Reed <chip@chip.sh>"]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.95"
 license = "MIT OR APACHE-2.0"
+
+[dev-dependencies]
+cargo_metadata = "0.23.1"
+
+[workspace]
+members = ["tests/fixtures/*"]
