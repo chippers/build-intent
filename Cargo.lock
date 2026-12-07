@@ -57,13 +57,6 @@ name = "control"
 version = "0.0.0"
 
 [[package]]
-name = "edit"
-version = "0.0.0"
-dependencies = [
- "build-instructions",
-]
-
-[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -85,13 +78,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "produce"
-version = "0.0.0"
-dependencies = [
- "build-instructions",
-]
-
-[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -102,6 +88,13 @@ dependencies = [
 
 [[package]]
 name = "read"
+version = "0.0.0"
+dependencies = [
+ "build-instructions",
+]
+
+[[package]]
+name = "read_missing"
 version = "0.0.0"
 dependencies = [
  "build-instructions",
@@ -196,6 +189,13 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "update"
+version = "0.0.0"
+dependencies = [
+ "build-instructions",
+]
 
 [[package]]
 name = "var"

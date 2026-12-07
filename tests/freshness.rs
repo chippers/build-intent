@@ -16,6 +16,9 @@ use self::Freshness::{Dirty, Fresh};
 fn control() {
     let mut fixture = Fixture::new("control");
     assert_eq!(fixture.build(), Dirty);
+
+    // The build script's write is newer than cargo's record of the run, so it reruns once more.
+    assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
 
     // Cargo only watches what the build script declared.
@@ -42,33 +45,40 @@ fn read_declares() {
     assert_eq!(fixture.build(), Dirty);
 }
 
-/// A build script writing the same bytes into a file it declares doesn't rerun itself.
+/// Reading a missing file still declares it, so the build script reruns every build.
+#[test]
+fn read_missing() {
+    let fixture = Fixture::new("read_missing");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Dirty);
+}
+
+/// Writing a file declares it, and the same bytes don't rerun the build script.
 #[test]
 fn write_same_bytes() {
-    let fixture = Fixture::new("write");
-    assert_eq!(fixture.build(), Dirty);
-    assert_eq!(fixture.build(), Fresh);
-}
-
-/// Rewriting a declared file with the same bytes inside produce doesn't rerun the build script.
-#[test]
-fn produce_same_bytes() {
-    let fixture = Fixture::new("produce");
-    assert_eq!(fixture.build(), Dirty);
-    assert_eq!(fixture.build(), Fresh);
-}
-
-/// Editing a file in place declares it, and the same bytes don't rerun the build script.
-#[test]
-fn edit_same_bytes() {
-    let mut fixture = Fixture::new("edit");
+    let mut fixture = Fixture::new("write");
     assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
 
     fixture.write("undeclared.txt", "undeclared\n");
     assert_eq!(fixture.build(), Fresh);
 
-    fixture.write("input.txt", "one\n");
+    fixture.write("generated.txt", "generated\n");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+}
+
+/// Updating a file declares it, and the same bytes don't rerun the build script.
+#[test]
+fn update_same_bytes() {
+    let mut fixture = Fixture::new("update");
+    assert_eq!(fixture.build(), Dirty);
+    assert_eq!(fixture.build(), Fresh);
+
+    fixture.write("undeclared.txt", "undeclared\n");
+    assert_eq!(fixture.build(), Fresh);
+
+    fixture.write("generated.txt", "generated\n");
     assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
 }
@@ -162,6 +172,9 @@ impl Fixture {
     }
 
     /// Builds with every [`Fingerprint`], which have to agree.
+    ///
+    /// The second build sees any file the first one's build script changed, so fixtures only change
+    /// files in OUT_DIR, since each build has its own.
     fn build(&self) -> Freshness {
         let mtime = self.build_with(Fingerprint::Mtime);
         let content = self.build_with(Fingerprint::Content);

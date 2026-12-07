@@ -1,5 +1,6 @@
 //! Reads its input through build-instructions, and declares nothing by hand.
 
-fn main() {
-    build_instructions::read("input.txt").unwrap();
+fn main() -> std::io::Result<()> {
+    build_instructions::BuildContext::new().read("input.txt")?;
+    Ok(())
 }

@@ -1,6 +1,5 @@
-//! Writes the file it declares, which would rerun on every build with `std::fs::write`.
+//! Writes its output with the same bytes, and declares nothing by hand.
 
-fn main() {
-    println!("cargo::rerun-if-changed=generated.txt");
-    build_instructions::write("generated.txt", "generated\n").unwrap();
+fn main() -> std::io::Result<()> {
+    build_instructions::BuildContext::new().write("generated.txt", "generated\n")
 }
