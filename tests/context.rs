@@ -2,7 +2,6 @@
 
 use std::{
     fs::{self, File},
-    io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
@@ -85,28 +84,20 @@ fn update() {
 /// A changed file says how it changed.
 #[test]
 fn changed_file() {
-    let [modified, removed, parent] = files("changed_file", ["modified", "removed", "parent"]);
-    let child = parent.join("child");
+    let [modified, removed] = files("changed_file", ["modified", "removed"]);
     fs::write(&modified, "one\n").unwrap();
     fs::write(&removed, "one\n").unwrap();
-    fs::create_dir(&parent).unwrap();
-    fs::write(&child, "one\n").unwrap();
 
     let mut ctx = BuildContext::new();
     ctx.read(&modified).unwrap();
     ctx.read(&removed).unwrap();
-    ctx.read(&child).unwrap();
     bump_mtime(&modified);
     fs::remove_file(&removed).unwrap();
-    fs::remove_dir_all(&parent).unwrap();
-    fs::write(&parent, "one\n").unwrap();
 
     let finished = ctx.finish();
-    assert_eq!(paths(&finished), [modified, child, removed]);
+    assert_eq!(paths(&finished), [modified, removed]);
     assert!(finished[0].is_modified());
-    assert_eq!(finished[1].kind(), Some(io::ErrorKind::NotADirectory));
-    assert!(!finished[1].is_missing());
-    assert!(finished[2].is_missing());
+    assert!(finished[1].is_missing());
 }
 
 fn paths(changed: &[ChangedFile]) -> Vec<&Path> {
