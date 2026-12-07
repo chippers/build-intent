@@ -11,6 +11,8 @@ use cargo_metadata::Message;
 
 use self::Freshness::{Dirty, Fresh};
 
+mod util;
+
 /// Cargo without our crate, so we know the harness can tell fresh from dirty.
 #[test]
 fn control() {
@@ -155,12 +157,7 @@ struct Fixture {
 
 impl Fixture {
     fn new(name: &'static str) -> Self {
-        let target = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-
-        // A target left from an earlier run would make the first build fresh.
-        if fs::exists(&target).unwrap() {
-            fs::remove_dir_all(&target).unwrap();
-        }
+        let target = util::test_dir(name);
 
         Self {
             name,

@@ -9,6 +9,8 @@ use std::{
 
 use build_instructions::{BuildContext, ChangedFile};
 
+mod util;
+
 /// Finish reports a read file once, if it changed or was removed after its first read.
 #[test]
 fn read() {
@@ -113,12 +115,7 @@ fn paths(changed: &[ChangedFile]) -> Vec<&Path> {
 
 /// Paths to named files, automatically handling build directories.
 fn files<const N: usize>(test: &str, names: [&str; N]) -> [PathBuf; N] {
-    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
-    if fs::exists(&dir).unwrap() {
-        fs::remove_dir_all(&dir).unwrap();
-    }
-    fs::create_dir_all(&dir).unwrap();
-
+    let dir = util::test_dir(test);
     names.map(|name| dir.join(name))
 }
 
