@@ -11,28 +11,55 @@ permissions:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      # setup rust, and nightly for rustfmt and the content fingerprint tests
+      # setup rust, and nightly for rustfmt
       - run: rustup toolchain install --no-self-update
       - run: rustup toolchain install nightly --profile minimal --component rustfmt --no-self-update
 
       - run: cargo +nightly fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
-      - run: cargo test --locked
       - run: cargo doc --no-deps --locked
         env:
           RUSTDOCFLAGS: -D warnings
 
+  test:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-2025, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # setup rust, and nightly for the content fingerprint tests
+      - run: rustup toolchain install --no-self-update
+      - run: rustup toolchain install nightly --profile minimal --no-self-update
+
+      - run: cargo test --locked
+
+  ci:
+    if: always() # run when needs fail too, or GitHub passes the skipped required check
+    needs: [check, test]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+
   crates-io:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: check
-    runs-on: ubuntu-latest
+    needs: ci
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       contents: read
