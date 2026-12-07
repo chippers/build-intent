@@ -89,11 +89,11 @@ fn update_same_bytes() {
 #[test]
 fn var_declares() {
     let mut fixture = Fixture::new("var");
-    fixture.env("BUILD_INSTRUCTIONS_VAR", "one");
+    fixture.env("BUILD_INTENT_VAR", "one");
     assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
 
-    fixture.env("BUILD_INSTRUCTIONS_VAR", "two");
+    fixture.env("BUILD_INTENT_VAR", "two");
     assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
 }

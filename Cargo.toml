@@ -1,5 +1,5 @@
 [package]
-name = "build-instructions"
+name = "build-intent"
 authors = ["Chip Reed <chip@chip.sh>"]
 version = "0.1.0"
 edition = "2024"

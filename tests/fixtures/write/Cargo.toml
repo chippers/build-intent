@@ -5,4 +5,4 @@ edition = "2024"
 publish = false
 
 [build-dependencies]
-build-instructions = { path = "../../.." }
+build-intent = { path = "../../.." }

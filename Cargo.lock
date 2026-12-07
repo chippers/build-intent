@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "build-instructions"
+name = "build-intent"
 version = "0.1.0"
 dependencies = [
  "build-rs",
@@ -90,14 +90,14 @@ dependencies = [
 name = "read"
 version = "0.0.0"
 dependencies = [
- "build-instructions",
+ "build-intent",
 ]
 
 [[package]]
 name = "read_missing"
 version = "0.0.0"
 dependencies = [
- "build-instructions",
+ "build-intent",
 ]
 
 [[package]]
@@ -194,21 +194,21 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 name = "update"
 version = "0.0.0"
 dependencies = [
- "build-instructions",
+ "build-intent",
 ]
 
 [[package]]
 name = "var"
 version = "0.0.0"
 dependencies = [
- "build-instructions",
+ "build-intent",
 ]
 
 [[package]]
 name = "write"
 version = "0.0.0"
 dependencies = [
- "build-instructions",
+ "build-intent",
 ]
 
 [[package]]

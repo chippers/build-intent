@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use build_instructions::{BuildContext, ChangedFile};
+use build_intent::{BuildContext, ChangedFile};
 
 mod util;
 
