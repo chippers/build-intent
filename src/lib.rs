@@ -31,14 +31,9 @@ impl ChangedFile {
         &self.path
     }
 
-    /// Returns `true` if the file's observed mtime changed.
+    /// Returns `true` if the file's mtime indicates a change.
     pub fn is_modified(&self) -> bool {
-        matches!(self.change, Change::Modified)
-    }
-
-    /// Returns `true` if the file may have changed during or after discovery.
-    pub fn is_possibly_modified(&self) -> bool {
-        matches!(self.change, Change::PossiblyModified)
+        matches!(self.change, Change::Modified | Change::PossiblyModified)
     }
 
     /// Returns `true` if the file is missing.

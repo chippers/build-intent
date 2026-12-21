@@ -111,7 +111,7 @@ fn discover_inputs() {
 
     let finished = ctx.finish();
     assert_eq!(paths(&finished), [changed, removed]);
-    assert!(finished[0].is_possibly_modified());
+    assert!(finished[0].is_modified());
     assert!(finished[1].is_missing());
 }
 
