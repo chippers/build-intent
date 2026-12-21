@@ -5,8 +5,9 @@ use std::{
     env::VarError,
     ffi::OsStr,
     fmt,
-    fs::File,
-    io::{self, Read, Write},
+    fs::{self, File},
+    hash::{DefaultHasher, Hasher},
+    io::{self, Read},
     path::{Path, PathBuf},
     time::SystemTime,
 };
@@ -21,7 +22,6 @@ pub struct ChangedFile {
 #[derive(Debug)]
 enum Change {
     Modified,
-    PossiblyModified,
     Unavailable(io::ErrorKind),
 }
 
@@ -31,9 +31,9 @@ impl ChangedFile {
         &self.path
     }
 
-    /// Returns `true` if the file's mtime indicates a change.
+    /// Returns `true` if the file's [`Fingerprint`] changed.
     pub fn is_modified(&self) -> bool {
-        matches!(self.change, Change::Modified | Change::PossiblyModified)
+        matches!(self.change, Change::Modified)
     }
 
     /// Returns `true` if the file is missing.
@@ -49,15 +49,11 @@ impl ChangedFile {
         }
     }
 
-    fn changed(path: PathBuf, tracked: TrackedFile) -> Option<Self> {
-        let mtime = std::fs::metadata(&path).and_then(|metadata| metadata.modified());
-        let change = match (tracked, mtime) {
-            (_, Err(error)) => Change::Unavailable(error.kind()),
-            (TrackedFile::Observed(before), Ok(mtime)) if mtime != before => Change::Modified,
-            (TrackedFile::Discovered(start), Ok(mtime)) if mtime >= start => {
-                Change::PossiblyModified
-            }
-            (_, Ok(_)) => return None,
+    fn changed<H: Fingerprint>(path: PathBuf, used: &H) -> Option<Self> {
+        let change = match fs::read(&path) {
+            Err(error) => Change::Unavailable(error.kind()),
+            Ok(bytes) if H::of(&bytes) != *used => Change::Modified,
+            Ok(_) => return None,
         };
 
         Some(Self { path, change })
@@ -69,28 +65,9 @@ impl fmt::Display for ChangedFile {
         let path = self.path.display();
         match self.change {
             Change::Modified => write!(f, "file changed after build script: {path}"),
-            Change::PossiblyModified => {
-                write!(f, "file may have changed since discovery began: {path}")
-            }
             Change::Unavailable(io::ErrorKind::NotFound) => write!(f, "missing file: {path}"),
             Change::Unavailable(kind) => write!(f, "{kind}: {path}"),
         }
-    }
-}
-
-/// The output of a discovery operation.
-pub struct Discovery<'a, T> {
-    output: T,
-    paths: Box<dyn Iterator<Item = PathBuf> + 'a>,
-}
-
-impl<'a, T> Discovery<'a, T> {
-    /// Pairs an output with its input paths.
-    pub fn new(
-        output: T,
-        paths: impl IntoIterator<Item: Into<PathBuf> + 'a, IntoIter: 'a>,
-    ) -> Self {
-        Self { output, paths: Box::new(paths.into_iter().map(Into::into)) }
     }
 }
 
@@ -101,15 +78,9 @@ impl<'a, T> Discovery<'a, T> {
 /// Writing new bytes to a file will cause one more rerun on the next build, for the same reason.
 ///
 /// [rerun if changed]: build_rs::output::rerun_if_changed
-#[derive(Default)]
-pub struct BuildContext {
+pub struct BuildContext<H = DefaultFingerprint> {
     /// The first baseline for each path.
-    used: BTreeMap<PathBuf, TrackedFile>,
-}
-
-enum TrackedFile {
-    Observed(SystemTime),
-    Discovered(SystemTime),
+    used: BTreeMap<PathBuf, H>,
 }
 
 impl BuildContext {
@@ -117,7 +88,9 @@ impl BuildContext {
     pub fn new() -> Self {
         Self::default()
     }
+}
 
+impl<H: Fingerprint> BuildContext<H> {
     /// Reads a file, rerunning the build script when it changes.
     ///
     /// # Panics
@@ -128,9 +101,9 @@ impl BuildContext {
         let path = path.as_ref();
         build_rs::output::rerun_if_changed(path);
 
-        let contents = Contents::read(path)?;
-        self.track(path, contents.mtime);
-        Ok(contents.bytes)
+        let bytes = fs::read(path)?;
+        self.track(path, &bytes);
+        Ok(bytes)
     }
 
     /// Reads an environment variable, rerunning the build script when it changes.
@@ -165,12 +138,11 @@ impl BuildContext {
         let contents = contents.as_ref();
         build_rs::output::rerun_if_changed(path);
 
-        let mtime = match Contents::read(path) {
-            Ok(current) if current.bytes == contents => current.mtime,
-            _ => write_file(path, contents)?,
-        };
+        if !fs::read(path).is_ok_and(|current| current == contents) {
+            fs::write(path, contents)?;
+        }
 
-        self.track(path, mtime);
+        self.track(path, contents);
         Ok(())
     }
 
@@ -199,54 +171,69 @@ impl BuildContext {
 
         for (path, before) in paths.iter().zip(before) {
             let path = path.as_ref();
-            let after = Contents::read(path)?;
-            let mtime = match before {
-                Ok(before) if before.bytes == after.bytes => put_back(path, before.mtime)?,
-                _ => after.mtime,
-            };
-            self.track(path, mtime);
+            let after = fs::read(path)?;
+            if let Ok(before) = before
+                && before.bytes == after
+            {
+                put_back(path, before.mtime)?;
+            }
+
+            self.track(path, &after);
         }
 
         Ok(output)
     }
 
-    /// Runs a closure and declares the input paths it returns on success.
+    /// Declares a file something else reads, rerunning the build script when it changes.
     ///
-    /// Read inside the closure. [`Self::finish`] flags mtimes at or after the closure's start.
-    ///
-    /// # Errors
-    ///
-    /// Returns the closure's error.
+    /// [`Self::finish`] can't check it.
     ///
     /// # Panics
     ///
-    /// If a returned path isn't UTF-8 or has a newline.
+    /// If the path isn't UTF-8 or has a newline.
     #[track_caller]
-    pub fn discover_inputs<'a, T, E>(
-        &mut self,
-        discover: impl FnOnce() -> Result<Discovery<'a, T>, E>,
-    ) -> Result<T, E> {
-        let started = SystemTime::now();
-        let Discovery { output, paths } = discover()?;
-        for path in paths {
-            build_rs::output::rerun_if_changed(&path);
-            self.used.entry(path).or_insert(TrackedFile::Discovered(started));
-        }
-
-        Ok(output)
+    pub fn declare<P: AsRef<Path>>(&mut self, path: P) {
+        build_rs::output::rerun_if_changed(path);
     }
 
     /// Checks tracked files for changes.
     #[must_use]
     pub fn finish(self) -> Vec<ChangedFile> {
-        self.used
-            .into_iter()
-            .filter_map(|(path, tracked)| ChangedFile::changed(path, tracked))
-            .collect()
+        self.used.into_iter().filter_map(|(path, used)| ChangedFile::changed(path, &used)).collect()
     }
 
-    fn track(&mut self, path: &Path, mtime: SystemTime) {
-        self.used.entry(path.to_owned()).or_insert(TrackedFile::Observed(mtime));
+    fn track(&mut self, path: &Path, bytes: &[u8]) {
+        self.used.entry(path.to_owned()).or_insert_with(|| H::of(bytes));
+    }
+}
+
+impl<H> Default for BuildContext<H> {
+    fn default() -> Self {
+        Self { used: BTreeMap::new() }
+    }
+}
+
+impl<H> fmt::Debug for BuildContext<H> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("BuildContext").field("used", &self.used.keys()).finish()
+    }
+}
+
+/// Fingerprints a file's bytes to compare later.
+pub trait Fingerprint: Eq {
+    /// Compute the fingerprint.
+    fn of(bytes: &[u8]) -> Self;
+}
+
+/// Fingerprints with [`DefaultHasher`].
+#[derive(Debug, PartialEq, Eq)]
+pub struct DefaultFingerprint(u64);
+
+impl Fingerprint for DefaultFingerprint {
+    fn of(bytes: &[u8]) -> Self {
+        let mut hasher = DefaultHasher::new();
+        hasher.write(bytes);
+        Self(hasher.finish())
     }
 }
 
@@ -269,17 +256,9 @@ impl Contents {
     }
 }
 
-/// Writes path, with its mtime from the same handle.
-fn write_file(path: &Path, contents: &[u8]) -> io::Result<SystemTime> {
-    let mut file = File::create(path)?;
-    file.write_all(contents)?;
-    file.metadata()?.modified()
-}
-
-/// Sets path's mtime, returning the new mtime from the file handle.
-fn put_back(path: &Path, mtime: SystemTime) -> io::Result<SystemTime> {
+/// Sets path's mtime.
+fn put_back(path: &Path, mtime: SystemTime) -> io::Result<()> {
     // TODO: when MSRV >= 1.99, look at std::fs::set_times?
     let file = File::options().write(true).open(path)?;
-    file.set_modified(mtime)?;
-    file.metadata()?.modified()
+    file.set_modified(mtime)
 }

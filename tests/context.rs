@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use build_intent::{BuildContext, ChangedFile, Discovery};
+use build_intent::{BuildContext, ChangedFile};
 
 mod util;
 
@@ -24,7 +24,7 @@ fn read() {
     assert_eq!(ctx.read(&unchanged).unwrap(), b"one\n");
     ctx.read(&removed).unwrap();
     ctx.read(&changed).unwrap();
-    bump_mtime(&changed);
+    fs::write(&changed, "two\n").unwrap();
     ctx.read(&changed).unwrap();
     assert_eq!(ctx.read(&absent).unwrap_err().kind(), io::ErrorKind::NotFound);
     fs::remove_file(&removed).unwrap();
@@ -53,7 +53,7 @@ fn write() {
     assert_eq!(fs::read(&different).unwrap(), b"two\n");
     assert_eq!(fs::read(&created).unwrap(), b"two\n");
 
-    bump_mtime(&created);
+    fs::write(&created, "three\n").unwrap();
     assert_eq!(paths(&ctx.finish()), [created]);
 }
 
@@ -80,39 +80,8 @@ fn update() {
     assert_eq!(mtime(&same), same_mtime);
     assert_ne!(mtime(&different), different_mtime);
 
-    bump_mtime(&created);
+    fs::write(&created, "three\n").unwrap();
     assert_eq!(paths(&ctx.finish()), [created]);
-}
-
-/// Discovery reports edits made before the input paths are returned.
-#[test]
-fn discover_inputs() {
-    let [changed, removed, unchanged] =
-        files("discover_inputs", ["changed", "removed", "unchanged"]);
-    for path in [&changed, &removed, &unchanged] {
-        let file = File::create(path).unwrap();
-        file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
-    }
-
-    let mut ctx = BuildContext::new();
-    let old = ctx
-        .discover_inputs(|| {
-            let old = fs::read(&changed)?;
-            fs::read(&removed)?;
-            fs::read(&unchanged)?;
-            fs::write(&changed, "new")?;
-            bump_mtime(&changed);
-            fs::remove_file(&removed)?;
-            Ok::<_, io::Error>(Discovery::new(old, [&changed, &removed, &unchanged]))
-        })
-        .unwrap();
-    assert!(old.is_empty());
-    assert_eq!(ctx.read(&changed).unwrap(), b"new");
-
-    let finished = ctx.finish();
-    assert_eq!(paths(&finished), [changed, removed]);
-    assert!(finished[0].is_modified());
-    assert!(finished[1].is_missing());
 }
 
 fn paths(changed: &[ChangedFile]) -> Vec<&Path> {

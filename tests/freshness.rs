@@ -33,7 +33,7 @@ fn control() {
     assert_eq!(fixture.build(), Fresh);
 }
 
-/// Cargo watches direct reads and discovered inputs.
+/// Cargo watches direct reads and declared inputs.
 #[test]
 fn read_declares() {
     let mut fixture = Fixture::new("read");
@@ -47,7 +47,7 @@ fn read_declares() {
     assert_eq!(fixture.build(), Dirty);
     assert_eq!(fixture.build(), Fresh);
 
-    fixture.write("discovered.txt", "two\n");
+    fixture.write("declared.txt", "two\n");
     assert_eq!(fixture.build(), Dirty);
 }
 
