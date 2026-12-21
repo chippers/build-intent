@@ -2,11 +2,12 @@
 
 use std::{
     fs::{self, File},
+    io,
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
 };
 
-use build_intent::{BuildContext, ChangedFile};
+use build_intent::{BuildContext, ChangedFile, Discovery};
 
 mod util;
 
@@ -23,13 +24,15 @@ fn read() {
     assert_eq!(ctx.read(&unchanged).unwrap(), b"one\n");
     ctx.read(&removed).unwrap();
     ctx.read(&changed).unwrap();
-    ctx.read(&changed).unwrap();
     bump_mtime(&changed);
     ctx.read(&changed).unwrap();
-    ctx.read(&absent).unwrap_err();
+    assert_eq!(ctx.read(&absent).unwrap_err().kind(), io::ErrorKind::NotFound);
     fs::remove_file(&removed).unwrap();
 
-    assert_eq!(paths(&ctx.finish()), [changed, removed]);
+    let finished = ctx.finish();
+    assert_eq!(paths(&finished), [changed, removed]);
+    assert!(finished[0].is_modified());
+    assert!(finished[1].is_missing());
 }
 
 /// Write skips the same bytes, keeping the mtime, and writes anything else.
@@ -81,22 +84,34 @@ fn update() {
     assert_eq!(paths(&ctx.finish()), [created]);
 }
 
-/// A changed file says how it changed.
+/// Discovery reports edits made before the input paths are returned.
 #[test]
-fn changed_file() {
-    let [modified, removed] = files("changed_file", ["modified", "removed"]);
-    fs::write(&modified, "one\n").unwrap();
-    fs::write(&removed, "one\n").unwrap();
+fn discover_inputs() {
+    let [changed, removed, unchanged] =
+        files("discover_inputs", ["changed", "removed", "unchanged"]);
+    for path in [&changed, &removed, &unchanged] {
+        let file = File::create(path).unwrap();
+        file.set_modified(SystemTime::UNIX_EPOCH).unwrap();
+    }
 
     let mut ctx = BuildContext::new();
-    ctx.read(&modified).unwrap();
-    ctx.read(&removed).unwrap();
-    bump_mtime(&modified);
-    fs::remove_file(&removed).unwrap();
+    let old = ctx
+        .discover_inputs(|| {
+            let old = fs::read(&changed)?;
+            fs::read(&removed)?;
+            fs::read(&unchanged)?;
+            fs::write(&changed, "new")?;
+            bump_mtime(&changed);
+            fs::remove_file(&removed)?;
+            Ok::<_, io::Error>(Discovery::new(old, [&changed, &removed, &unchanged]))
+        })
+        .unwrap();
+    assert!(old.is_empty());
+    assert_eq!(ctx.read(&changed).unwrap(), b"new");
 
     let finished = ctx.finish();
-    assert_eq!(paths(&finished), [modified, removed]);
-    assert!(finished[0].is_modified());
+    assert_eq!(paths(&finished), [changed, removed]);
+    assert!(finished[0].is_possibly_modified());
     assert!(finished[1].is_missing());
 }
 
